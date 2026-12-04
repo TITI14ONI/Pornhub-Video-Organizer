@@ -22,6 +22,13 @@ contextBridge.exposeInMainWorld("api", {
     importDir: dir => ipcRenderer.invoke("library:import-dir", dir),
     importFiles: () => ipcRenderer.invoke("library:import-files"),
 
+    // support
+    supportStatus: () => ipcRenderer.invoke("support:status"),
+    supportHistory: () => ipcRenderer.invoke("support:history"),
+    supportDiagnostic: logs => ipcRenderer.invoke("support:diagnostic", logs),
+    supportSend: report => ipcRenderer.invoke("support:send", report),
+    supportOpen: which => ipcRenderer.send("support:open", which),
+
     // divers
     getThumb: url => ipcRenderer.invoke("thumb:get", url),
     openLink: url => ipcRenderer.invoke("browser:open-video", url),

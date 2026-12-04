@@ -31,6 +31,7 @@
         <button type="button" data-view="random">🎲 Au hasard</button>
         <button type="button" data-view="library">📚 Bibliothèque</button>
         <button type="button" data-view="settings">⚙️ Paramètres</button>
+        <button type="button" data-view="support">🛟 Support</button>
         <div class="nav-foot">Contenu 18+<br>Tout reste sur ton ordinateur.</div>
     </nav>
 
@@ -101,10 +102,25 @@
                 Utilise « Arrêter » pour terminer la session.
             </p>
             <div id="random-setup">
-                <label class="check">
-                    <input id="random-all" type="checkbox">
-                    <span>Inclure aussi les vidéos déjà regardées</span>
-                </label>
+                <div class="form-grid">
+                    <label>Liste
+                        <select id="random-list">
+                            <option value="all">Toutes</option>
+                            <option value="liked">Aimées</option>
+                            <option value="disliked">Refusées</option>
+                        </select>
+                    </label>
+                    <label>État de visionnage
+                        <select id="random-watched">
+                            <option value="unwatched">Pas encore regardées</option>
+                            <option value="watched">Déjà regardées</option>
+                            <option value="all">Toutes</option>
+                        </select>
+                    </label>
+                    <label>Recherche (titre, chaîne ou tag)
+                        <input id="random-filter" type="text" maxlength="100" placeholder="Ex. : amateur">
+                    </label>
+                </div>
                 <div class="actions">
                     <button id="random-start" class="btn" type="button">🎲 Tirer une vidéo</button>
                 </div>
@@ -149,14 +165,64 @@
         <!-- ----- Paramètres ----- -->
         <section id="view-settings" class="view hidden">
             <h2>Paramètres</h2>
-            <p class="muted">Ajuste les préférences de l'application. Les questions liées à Opera GX ou au VPN n'apparaissent que si elles te concernent.</p>
-            <h3 class="settings-heading">Configuration actuelle</h3>
+            <p class="muted">Ajuste le tri, le hasard et les confirmations. La source et Opera GX se règlent avec l'assistant.</p>
+            <h3 class="settings-heading">Source et navigateur</h3>
             <div id="settings-plan" class="plan-box"></div>
-            <div id="settings-body"></div>
+            <div class="actions">
+                <button id="settings-redo" class="btn secondary" type="button">Modifier la source ou Opera GX…</button>
+            </div>
+
+            <h3 class="section-title">Préférences de tri</h3>
+            <section class="settings-section">
+                <div class="form-grid">
+                    <label>Pages à parcourir par tri
+                        <input id="settings-pages" type="number" min="1" max="50">
+                    </label>
+                    <label>Avis à donner avant le tri automatique
+                        <input id="settings-ask" type="text" maxlength="4" placeholder="10 ou all">
+                    </label>
+                    <label>Ordre par défaut
+                        <select id="settings-order">
+                            <option value="hot">Tendance</option>
+                            <option value="viewed">Les plus vues</option>
+                            <option value="rated">Les mieux notées</option>
+                            <option value="new">Les plus récentes</option>
+                        </select>
+                    </label>
+                    <label>Mots à exclure
+                        <input id="settings-exclude" type="text" maxlength="200" placeholder="sfw,vlog,vlogs">
+                    </label>
+                </div>
+            </section>
+
+            <h3 class="section-title">Préférences du mode hasard</h3>
+            <section class="settings-section">
+                <div class="form-grid">
+                    <label>Liste par défaut
+                        <select id="settings-random-list">
+                            <option value="all">Toutes</option>
+                            <option value="liked">Aimées</option>
+                            <option value="disliked">Refusées</option>
+                        </select>
+                    </label>
+                    <label>Vidéos par défaut
+                        <select id="settings-random-watched">
+                            <option value="unwatched">Pas encore regardées</option>
+                            <option value="watched">Déjà regardées</option>
+                            <option value="all">Toutes</option>
+                        </select>
+                    </label>
+                </div>
+            </section>
+            <section class="settings-section">
+                <label class="check">
+                    <input id="settings-confirm-delete" type="checkbox">
+                    <span>Demander confirmation avant de supprimer une vidéo</span>
+                </label>
+            </section>
             <div id="settings-status" class="status"></div>
             <div class="actions">
-                <button id="settings-save" class="btn" type="button">Enregistrer</button>
-                <button id="settings-redo" class="btn secondary" type="button">Refaire le questionnaire</button>
+                <button id="settings-save" class="btn" type="button">Enregistrer les paramètres</button>
             </div>
             <h3 class="section-title">Mes données</h3>
             <p class="help">Tes listes (aimées, refusées) sont enregistrées ici, sur ton ordinateur :</p>
@@ -166,6 +232,71 @@
                 <button id="settings-folder" class="btn secondary" type="button">Ouvrir le dossier</button>
             </div>
         </section>
+
+        <!-- ----- Support ----- -->
+        <section id="view-support" class="view hidden">
+            <h2>Support</h2>
+            <p class="muted">
+                Un bug, un problème, une idée ou une question ? Écris-le ici : ta demande est envoyée au mainteneur du projet
+                pour améliorer l'application.
+            </p>
+
+            <div id="support-unconfigured" class="banner hidden">
+                <div class="grow">
+                    <b>Le support intégré n'est pas disponible dans cette version.</b>
+                    <div class="help">Tu peux quand même nous écrire en ouvrant une demande sur GitHub.</div>
+                </div>
+            </div>
+
+            <div class="support-form">
+                <div class="form-grid">
+                    <label>Type de demande
+                        <select id="support-kind">
+                            <option value="bug">🐞 Bug (quelque chose ne marche pas)</option>
+                            <option value="probleme">⚠️ Problème d'utilisation (je suis bloqué)</option>
+                            <option value="suggestion">💡 Suggestion (une idée d'amélioration)</option>
+                            <option value="question">❓ Question</option>
+                        </select>
+                    </label>
+                    <label>Titre
+                        <input id="support-title" type="text" maxlength="120" placeholder="Ex. : le tri s'arrête après la page 1">
+                    </label>
+                </div>
+
+                <label class="field-block">Message
+                    <textarea id="support-message" maxlength="4000" rows="7" placeholder="Que s'est-il passé ? Qu'attendais-tu ? Que faisais-tu juste avant ?"></textarea>
+                </label>
+                <div id="support-counter" class="hint">0 / 4000</div>
+
+                <label class="field-block">Contact (facultatif)
+                    <input id="support-contact" type="text" maxlength="200" placeholder="E-mail ou pseudo, seulement si tu souhaites une réponse">
+                </label>
+
+                <label class="check">
+                    <input id="support-diag" type="checkbox">
+                    <span>Joindre des informations techniques (recommandé pour un bug)</span>
+                </label>
+                <div id="support-diag-box" class="hidden">
+                    <p class="help">Voici exactement ce qui sera envoyé en plus de ton message. Les liens, titres de vidéos, adresses e-mail et chemins de ton dossier personnel sont retirés ; le contenu de tes listes n'est jamais inclus.</p>
+                    <pre id="support-diag-preview" class="diag-pre"></pre>
+                </div>
+
+                <p class="hint">
+                    Ta demande est stockée sur un service tiers (Supabase) et lue uniquement par le mainteneur, pour améliorer l'application.
+                    Tu peux demander sa suppression. Pour une faille de sécurité, n'utilise pas ce formulaire :
+                    <span id="support-security" class="link" role="link" tabindex="0">consulte SECURITY.md</span>.
+                </p>
+
+                <div class="actions">
+                    <button id="support-send" class="btn" type="button">📨 Envoyer</button>
+                    <button id="support-issues" class="btn secondary" type="button">Ouvrir les Issues GitHub</button>
+                </div>
+                <div id="support-status" class="status" role="status"></div>
+            </div>
+
+            <h3 class="section-title">Mes demandes envoyées</h3>
+            <div id="support-history"></div>
+        </section>
     </main>
 </div>
 
@@ -173,4 +304,4 @@
 
 <script src="renderer.js"></script>
 </body>
-</html>
+</html>

@@ -17,20 +17,32 @@ export function launchOpera({ executablePath, userDataDir }) {
 
 export async function navigateOperaPage(page, url, timeout = 30000) {
     const expectedViewkey = new URL(url).searchParams.get("viewkey");
-    try {
-        await page.goto(url, { waitUntil: "domcontentloaded", timeout });
-        return { timedOut: false };
-    } catch (error) {
-        if (error.name !== "TimeoutError") throw error;
-
+    const reachedVideo = () => {
         let currentUrl;
         try {
             currentUrl = new URL(page.url());
         } catch {
+            return false;
+        }
+        return currentUrl.pathname === "/view_video.php" &&
+            currentUrl.searchParams.get("viewkey") === expectedViewkey;
+    };
+
+    for (let attempt = 0; ; attempt++) {
+        try {
+            await page.goto(url, { waitUntil: "domcontentloaded", timeout });
+            return { timedOut: false };
+        } catch (error) {
+            if (error.name === "TimeoutError" && reachedVideo()) return { timedOut: true };
+            if (/net::ERR_ABORTED/i.test(error.message) && reachedVideo()) return { timedOut: true };
+
+            if (/requesting main frame too early/i.test(error.message) && attempt < 2) {
+                await new Promise(resolve => setTimeout(resolve, 300 * (attempt + 1)));
+                continue;
+            }
+
             throw error;
         }
-        if (!expectedViewkey || currentUrl.searchParams.get("viewkey") !== expectedViewkey) throw error;
-        return { timedOut: true };
     }
 }
 

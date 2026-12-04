@@ -15,3 +15,6 @@ app-log.txt
 err.txt
 .DS_Store
 Thumbs.db
+# --- À AJOUTER à ton .gitignore (support privé : ne doit jamais être publié) ---
+support/
+desktop/support.config.json

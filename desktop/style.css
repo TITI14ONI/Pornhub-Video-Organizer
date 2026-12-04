@@ -175,7 +175,6 @@ main { flex: 1; min-width: 0; padding: 24px 30px; overflow-y: auto; }
 .section-title { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border); }
 .path { padding: 8px 10px; border-radius: 8px; background: var(--surface); font-family: Consolas, monospace; font-size: 12px; word-break: break-all; }
 .settings-heading { margin-top: 18px; color: var(--accent-strong); }
-#settings-body { display: grid; gap: 12px; }
 .settings-section {
     padding: 16px;
     border: 1px solid var(--border);
@@ -328,4 +327,44 @@ main { flex: 1; min-width: 0; padding: 24px 30px; overflow-y: auto; }
     .vcard { flex-direction: column; }
     .thumb, .vcard:not(.large) .thumb { width: 100%; }
     #library-list { grid-template-columns: 1fr; }
+}
+
+/* ---------- Support ---------- */
+textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    line-height: 1.45;
+    resize: vertical;
+    outline: none;
+}
+textarea:focus { border-color: var(--accent); }
+.support-form { max-width: 820px; }
+.field-block { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; color: var(--muted); font-size: 13px; }
+#support-counter { margin: 4px 0 0; text-align: right; }
+#view-support .check { margin-top: 14px; }
+.diag-pre {
+    max-height: 220px;
+    margin: 0 0 4px;
+    padding: 10px 12px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #0d1220;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.history-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; }
+.history-row:nth-child(odd) { background: var(--surface); }
+.history-row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-row .d { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.link[role="link"]:focus-visible, .btn:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid var(--accent-strong);
+    outline-offset: 2px;
 }

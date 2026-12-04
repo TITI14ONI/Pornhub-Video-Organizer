@@ -19,7 +19,10 @@ export const DEFAULTS = {
     ask: 10,               // nombre ou "all"
     order: "hot",
     exclude: "sfw,vlog,vlogs",
-    importDismissed: false // a-t-on masqué la proposition d'importer d'anciennes sauvegardes ?
+    importDismissed: false, // a-t-on masqué la proposition d'importer d'anciennes sauvegardes ?
+    randomList: "all",
+    randomWatched: "unwatched",
+    confirmDelete: true
 };
 
 export function clampInt(value, min, max, fallback) {
@@ -44,6 +47,7 @@ export function sanitizeConfig(input = {}) {
     if (typeof input.setupDone === "boolean") out.setupDone = input.setupDone;
     if (typeof input.adult === "boolean") out.adult = input.adult;
     if (typeof input.importDismissed === "boolean") out.importDismissed = input.importDismissed;
+    if (typeof input.confirmDelete === "boolean") out.confirmDelete = input.confirmDelete;
     if (typeof input.country === "string" && /^[A-Za-z]{0,2}$/.test(input.country.trim())) {
         out.country = input.country.trim().toUpperCase();
     }
@@ -52,6 +56,8 @@ export function sanitizeConfig(input = {}) {
     oneOf("operaInstalled", ["yes", "no"]);
     oneOf("source", ["auto", "opera", "pornhub"]);
     oneOf("order", ORDERS);
+    oneOf("randomList", ["all", "liked", "disliked"]);
+    oneOf("randomWatched", ["unwatched", "watched", "all"]);
     if (typeof input.operaPath === "string") out.operaPath = input.operaPath.trim().slice(0, 500);
 
     const pages = clampInt(input.pages, 1, 50, null);
@@ -133,6 +139,10 @@ export function planRandom(request = {}, scriptsDir) {
     const args = [path.join(scriptsDir, "random.js")];
     if (request.all === true) args.push("--all");
     if (request.loop === true) args.push("--loop");
+    const list = ["all", "liked", "disliked"].includes(request.list) ? request.list : "all";
+    const watched = ["unwatched", "watched", "all"].includes(request.watched) ? request.watched : "unwatched";
+    const query = typeof request.query === "string" ? request.query.trim().replace(/\s+/g, " ").slice(0, 100) : "";
+    args.push("--list", list, "--watched", watched, "--query", query);
     return { args, env: {}, warnings: [], source: "" };
 }
 

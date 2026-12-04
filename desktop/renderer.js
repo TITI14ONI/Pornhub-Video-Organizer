@@ -304,6 +304,7 @@ function showWizard() {
         $("#wizard-next").textContent =
             page.kind === "intro" ? "Commencer" :
             page.kind === "summary" ? "Terminer et ouvrir l'application" : "Suivant";
+        $("#wizard-next").disabled = false;
     }
 
     $("#wizard-back").onclick = () => {
@@ -337,52 +338,48 @@ function showWizard() {
 
 async function renderSettings() {
     draft = { ...config };
-    const body = $("#settings-body");
     $("#settings-status").textContent = "";
     $("#settings-datapath").textContent = await appApi.getDataPath();
-
-    const refresh = () => renderPlan($("#settings-plan"));
-    const build = () => {
-        const visible = visibleQuestions(draft);
-        const groups = [
-            ["base", "Utilisation"],
-            ["source", "Source et navigateur"],
-            ["privacy", "Accès et VPN"],
-            ["sorting", "Préférences de tri"]
-        ];
-        body.replaceChildren(...groups.flatMap(([id, title]) => {
-            const questions = visible.filter(question => question.group === id);
-            if (!questions.length) return [];
-
-            const section = el("section", "settings-section");
-            section.append(el("h3", "", title));
-            for (const question of questions) {
-                section.append(buildField(question, {
-                    rebuild: () => { build(); refresh(); },
-                    refresh
-                }));
-            }
-            return [section];
-        }));
-    };
-    build();
-    refresh();
+    $("#settings-pages").value = config.pages;
+    $("#settings-ask").value = config.ask;
+    $("#settings-order").value = config.order;
+    $("#settings-exclude").value = config.exclude;
+    $("#settings-random-list").value = config.randomList;
+    $("#settings-random-watched").value = config.randomWatched;
+    $("#settings-confirm-delete").checked = config.confirmDelete;
+    await renderPlan($("#settings-plan"));
 }
 
 $("#settings-save").addEventListener("click", async () => {
     const status = $("#settings-status");
-    for (const question of visibleQuestions(draft)) {
-        const error = validateQuestion(question, draft);
-        if (error) {
-            status.className = "status error";
-            status.textContent = `${question.label} — ${error}`;
-            return;
-        }
+    const pages = $("#settings-pages").value.trim();
+    const ask = $("#settings-ask").value.trim().toLowerCase();
+    if (!isInt(pages, 1, 50)) {
+        status.className = "status error";
+        status.textContent = "Le nombre de pages doit être compris entre 1 et 50.";
+        return;
     }
+    if (ask !== "all" && !isInt(ask, 1, 1000)) {
+        status.className = "status error";
+        status.textContent = "Le nombre d'avis doit être compris entre 1 et 1000, ou être « all ».";
+        return;
+    }
+
+    draft = {
+        ...draft,
+        pages,
+        ask,
+        order: $("#settings-order").value,
+        exclude: $("#settings-exclude").value,
+        randomList: $("#settings-random-list").value,
+        randomWatched: $("#settings-random-watched").value,
+        confirmDelete: $("#settings-confirm-delete").checked
+    };
     config = await appApi.saveConfig(toConfig(draft));
     status.className = "status ok";
     status.textContent = "Enregistré ✓";
     fillSortForm();
+    fillRandomForm();
 });
 
 $("#settings-redo").addEventListener("click", () => {
@@ -475,6 +472,13 @@ function setStatus(kind, text, isError = false) {
 
 function addLog(kind, event) {
     const line = el("div", event.level === "error" ? "error" : event.level === "warn" ? "warn" : "", event.message);
+
+    // On garde les derniers avertissements/erreurs : l'utilisateur pourra les joindre à une demande de support
+    if (event.level === "warn" || event.level === "error") {
+        recentLogs.push({ level: event.level, message: String(event.message ?? "") });
+        if (recentLogs.length > 60) recentLogs.shift();
+    }
+
     const log = $(`#${kind}-log`);
     log.append(line);
     log.scrollTop = log.scrollHeight;
@@ -712,7 +716,13 @@ async function startRandom() {
     setBusy(true);
     setStatus("random", "Tirage au sort…");
 
-    const result = await appApi.start({ kind: "random", all: $("#random-all").checked, loop: true });
+    const result = await appApi.start({
+        kind: "random",
+        list: $("#random-list").value,
+        watched: $("#random-watched").value,
+        query: $("#random-filter").value,
+        loop: true
+    });
     if (!result.ok) {
         setStatus("random", result.error, true);
         endRandom(result.error, false);
@@ -761,7 +771,7 @@ function onRandomEvent(event) {
             if (event.level === "error") setStatus("random", event.message, true);
             break;
         case "empty":
-            endRandom(event.message);
+            endRandom(event.message, event.failed !== true);
             break;
         case "pick":
             run.from = event.from;
@@ -900,6 +910,11 @@ function fillSortForm() {
     refreshManualCount();
 }
 
+function fillRandomForm() {
+    $("#random-list").value = config.randomList;
+    $("#random-watched").value = config.randomWatched;
+}
+
 $("#sort-ask").addEventListener("input", updateAskHint);
 
 /* ========================================================================
@@ -928,7 +943,9 @@ function libraryCard(entry) {
     const buttons = [
         button(libraryTab === "liked" ? "👎 Passer en Refusées" : "👍 Passer en Aimées", "secondary small", () => updateEntry("move", entry)),
         button("Supprimer", "secondary small danger", () => {
-            if (confirm("Supprimer cette vidéo de la liste ? (Elle pourra être reproposée lors d'un prochain tri.)")) updateEntry("remove", entry);
+            if (!config.confirmDelete || confirm("Supprimer cette vidéo de la liste ? (Elle pourra être reproposée lors d'un prochain tri.)")) {
+                updateEntry("remove", entry);
+            }
         })
     ];
     return videoCard(entry, { buttons });
@@ -1014,6 +1031,135 @@ async function checkImport() {
 }
 
 /* ========================================================================
+   SUPPORT : envoyer un bug, un problème, une suggestion ou une question
+   ======================================================================== */
+
+// Derniers avertissements et erreurs vus dans « Détails techniques » : proposés comme informations jointes
+const recentLogs = [];
+
+const SUPPORT_KINDS = { bug: "🐞", probleme: "⚠️", suggestion: "💡", question: "❓" };
+let supportConfigured = false;
+let supportDiagnosticText = "";
+
+function setSupportStatus(text, tone = "") {
+    const node = $("#support-status");
+    node.textContent = text;
+    node.className = "status" + (tone ? " " + tone : "");
+}
+
+function updateSupportCounter() {
+    $("#support-counter").textContent = `${$("#support-message").value.length} / 4000`;
+}
+
+function renderSupportHistory(items) {
+    const box = $("#support-history");
+    const list = Array.isArray(items) ? [...items].reverse() : [];
+
+    if (list.length === 0) {
+        box.replaceChildren(el("p", "muted", "Aucune demande envoyée pour l'instant."));
+        return;
+    }
+
+    box.replaceChildren(...list.map(item => {
+        const row = el("div", "history-row");
+        row.append(
+            el("span", "", SUPPORT_KINDS[item.kind] ?? "•"),
+            el("span", "t", item.title),
+            el("span", "d", new Date(item.at).toLocaleString("fr-FR"))
+        );
+        return row;
+    }));
+}
+
+// Montre à l'utilisateur EXACTEMENT ce qui sera joint à sa demande
+async function refreshSupportDiagnostic() {
+    const box = $("#support-diag-box");
+
+    if (!$("#support-diag").checked) {
+        supportDiagnosticText = "";
+        show(box, false);
+        return;
+    }
+
+    supportDiagnosticText = await appApi.supportDiagnostic(recentLogs);
+    $("#support-diag-preview").textContent = supportDiagnosticText;
+    show(box, true);
+}
+
+async function initSupport() {
+    let status = { configured: false };
+    try {
+        status = await appApi.supportStatus();
+    } catch { /* on considère le support indisponible */ }
+
+    supportConfigured = Boolean(status?.configured);
+    show($("#support-unconfigured"), !supportConfigured);
+    $("#support-send").disabled = !supportConfigured;
+    updateSupportCounter();
+    if ($("#support-diag").checked) refreshSupportDiagnostic();
+
+    try {
+        renderSupportHistory(await appApi.supportHistory());
+    } catch {
+        renderSupportHistory([]);
+    }
+}
+
+async function sendSupport() {
+    if (!supportConfigured) return;
+
+    const sendButton = $("#support-send");
+    const report = {
+        kind: $("#support-kind").value,
+        title: $("#support-title").value,
+        message: $("#support-message").value,
+        contact: $("#support-contact").value,
+        diagnostic: $("#support-diag").checked ? supportDiagnosticText : ""
+    };
+
+    sendButton.disabled = true;
+    setSupportStatus("Envoi en cours…");
+
+    let result;
+    try {
+        result = await appApi.supportSend(report);
+    } catch {
+        result = { ok: false, error: "Erreur inattendue pendant l'envoi." };
+    }
+
+    sendButton.disabled = !supportConfigured;
+
+    if (!result?.ok) {
+        // Les champs sont conservés : on peut corriger ou réessayer
+        setSupportStatus(result?.error ?? "Envoi impossible.", "error");
+        return;
+    }
+
+    for (const id of ["support-title", "support-message", "support-contact"]) $("#" + id).value = "";
+    $("#support-diag").checked = false;
+    refreshSupportDiagnostic();
+    updateSupportCounter();
+
+    setSupportStatus("Merci ! Ta demande a bien été envoyée. 🙌", "ok");
+    toast("Demande envoyée. Merci !");
+    renderSupportHistory(await appApi.supportHistory());
+}
+
+$("#support-message").addEventListener("input", updateSupportCounter);
+$("#support-diag").addEventListener("change", refreshSupportDiagnostic);
+$("#support-send").addEventListener("click", sendSupport);
+$("#support-issues").addEventListener("click", () => appApi.supportOpen("issues"));
+
+const securityLink = $("#support-security");
+securityLink.addEventListener("click", () => appApi.supportOpen("security"));
+securityLink.addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        appApi.supportOpen("security");
+    }
+});
+
+/* ========================================================================
    NAVIGATION ET DÉMARRAGE
    ======================================================================== */
 
@@ -1031,6 +1177,7 @@ function showView(name) {
     }
     if (name === "library") loadLibrary();
     if (name === "settings") renderSettings();
+    if (name === "support") initSupport();
 }
 
 for (const item of document.querySelectorAll("#nav button")) {
@@ -1040,6 +1187,7 @@ for (const item of document.querySelectorAll("#nav button")) {
 function enterApp() {
     setMode("app");
     fillSortForm();
+    fillRandomForm();
     showView("sort");
     checkImport();
 }
@@ -1100,4 +1248,4 @@ if (bootBody) {
     bootBody.replaceChildren(el("div", "muted", "Chargement de l'application…"));
 }
 
-init();
+init();

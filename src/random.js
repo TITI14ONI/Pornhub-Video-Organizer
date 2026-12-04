@@ -22,14 +22,48 @@ const { values } = parseArgs({
     options: {
         all: { type: "boolean", default: false },
         loop: { type: "boolean", default: false },
-        json: { type: "boolean", default: false }
+        json: { type: "boolean", default: false },
+        list: { type: "string", default: "all" },
+        watched: { type: "string", default: "unwatched" },
+        query: { type: "string", default: "" }
     }
 });
 const JSON_MODE = values.json;
+const listFilter = ["all", "liked", "disliked"].includes(values.list) ? values.list : "all";
+const watchedFilter = values.all
+    ? "all"
+    : ["unwatched", "watched", "all"].includes(values.watched) ? values.watched : "unwatched";
+const queryFilter = values.query.trim().toLocaleLowerCase("fr");
 let browser = null;
 let operaPage = null;
+const closingPages = new WeakSet();
 
 const emit = event => process.stdout.write(JSON.stringify(event) + "\n");
+
+function logOperaWarning(message) {
+    if (JSON_MODE) emit({ type: "log", level: "warn", message });
+    else console.warn(message);
+}
+
+function closeOperaPage(page) {
+    if (!page || page === operaPage || page.isClosed() || closingPages.has(page)) return;
+    closingPages.add(page);
+    void page.close().catch(error => {
+        if (browser?.isConnected()) {
+            logOperaWarning(`Impossible de fermer un onglet Opera GX inattendu : ${error.message}`);
+        }
+    });
+}
+
+function closeUnexpectedPage(target) {
+    if (target.type() !== "page") return;
+
+    void target.page().then(page => closeOperaPage(page)).catch(error => {
+        if (browser?.isConnected()) {
+            logOperaWarning(`Impossible de fermer un onglet Opera GX inattendu : ${error.message}`);
+        }
+    });
+}
 
 function loadJson(file) {
     if (!fs.existsSync(file)) return [];
@@ -77,9 +111,23 @@ async function askYesNo(id, question) {
 function getPool(previousLink, unavailableLinks) {
     const candidates = [];
     for (const file of [LIKED_FILE, DISLIKED_FILE]) {
+        if (listFilter !== "all" && file !== `${listFilter}.json`) continue;
         for (const entry of store[file]) {
-            // Une vidéo reste proposée tant que tu ne l'as pas regardée (vu absent ou "non")
-            if ((values.all || entry.vu !== true) && !unavailableLinks.has(entry.lien)) candidates.push({ entry, file });
+            const watched = entry.vu === true;
+            if (watchedFilter === "unwatched" && watched) continue;
+            if (watchedFilter === "watched" && !watched) continue;
+            if (unavailableLinks.has(entry.lien)) continue;
+
+            if (queryFilter) {
+                const searchable = [
+                    entry.titre || "",
+                    entry.chaine || "",
+                    ...(Array.isArray(entry.tag) ? entry.tag : [])
+                ].join(" ").toLocaleLowerCase("fr");
+                if (!searchable.includes(queryFilter)) continue;
+            }
+
+            candidates.push({ entry, file });
         }
     }
 
@@ -90,13 +138,13 @@ function getPool(previousLink, unavailableLinks) {
 
 function showEmptyMessage(hasAlternatives) {
     const message = hasAlternatives
-        ? "Il n'y a pas d'autre vidéo à proposer pour le moment."
-        : "Aucune vidéo à proposer : sauvegarde d'abord des vidéos, ou inclus celles que tu as déjà regardées.";
+        ? "Il n'y a pas d'autre vidéo à proposer avec ces filtres."
+        : "Aucune vidéo ne correspond à ces filtres. Ajuste-les ou enregistre d'autres vidéos.";
     if (JSON_MODE) {
         emit({ type: "empty", message });
     } else {
         console.log(message);
-        console.log(`Lance d'abord "npm start" pour en sauvegarder, ou "npm run random -- --all" pour inclure aussi les vidéos que tu as déjà regardées.`);
+        console.log(`Lance d'abord "npm start" pour en sauvegarder, ou ajuste les filtres pour inclure d'autres vidéos.`);
     }
 }
 
@@ -124,14 +172,36 @@ async function openVideoInOpera(url) {
             executablePath,
             userDataDir: process.env.OPERA_PROFILE_DIR || path.resolve("opera-profile")
         });
+
+        const startupTargets = [];
+        let preparingTabs = true;
+        browser.on("targetcreated", target => {
+            if (preparingTabs) startupTargets.push(target);
+            else closeUnexpectedPage(target);
+        });
+
+        if (JSON_MODE) emit({ type: "status", message: "Recherche de l'onglet Opera GX…" });
+        const pages = await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error("Opera GX ne répond pas pendant la préparation de l'onglet.")), 15000);
+            browser.pages().then(result => {
+                clearTimeout(timer);
+                resolve(result);
+            }, error => {
+                clearTimeout(timer);
+                reject(error);
+            });
+        });
+        operaPage = pages.find(page => page.url() === "about:blank") || pages[0] || await browser.newPage();
+        for (const page of pages) closeOperaPage(page);
+        preparingTabs = false;
+        for (const target of startupTargets) closeUnexpectedPage(target);
     }
 
-    if (JSON_MODE) emit({ type: "status", message: "Préparation de l'onglet Opera GX…" });
-    const pages = await browser.pages();
-    operaPage = operaPage && !operaPage.isClosed()
-        ? operaPage
-        : pages.find(page => page.url() === "about:blank") || pages[0] || await browser.newPage();
+    if (operaPage?.isClosed()) {
+        throw new Error("L'onglet Opera GX a été fermé. Relance le mode hasard.");
+    }
 
+    if (JSON_MODE) emit({ type: "status", message: "Onglet Opera GX prêt, chargement de la vidéo…" });
     if (JSON_MODE) emit({ type: "status", message: "Ouverture de la vidéo dans Opera GX…" });
     const navigation = await navigateOperaPage(operaPage, target.href);
     if (navigation.timedOut) {
@@ -139,7 +209,7 @@ async function openVideoInOpera(url) {
             emit({
                 type: "log",
                 level: "warn",
-                message: "Opera GX a commencé à ouvrir la vidéo, mais la page répond lentement. La session continue."
+                message: "Opera GX a atteint la vidéo, mais n'a pas confirmé la fin du chargement. La session continue."
             });
         }
     }
@@ -148,14 +218,15 @@ async function openVideoInOpera(url) {
 
 try {
     let previousLink = "";
+    let consecutiveOpenFailures = 0;
     const unavailableLinks = new Set();
     while (true) {
         const pool = getPool(previousLink, unavailableLinks);
         if (pool.length === 0) {
             if (unavailableLinks.size && getPool("", unavailableLinks).length === 0) {
-                const message = "Opera GX n'a pas pu ouvrir les autres vidéos. Vérifie ta connexion puis réessaie.";
-                if (JSON_MODE) emit({ type: "empty", message });
-                else console.log(message);
+                const message = "Opera GX n'a pas pu ouvrir les autres vidéos disponibles. Vérifie ta connexion puis réessaie.";
+                if (JSON_MODE) emit({ type: "empty", message, failed: true });
+                else console.error(message);
             } else {
                 showEmptyMessage(Boolean(previousLink && getPool("", unavailableLinks).length));
             }
@@ -166,11 +237,25 @@ try {
         if (values.loop) {
             try {
                 await openVideoInOpera(entry.lien);
+                consecutiveOpenFailures = 0;
             } catch (error) {
                 unavailableLinks.add(entry.lien);
                 const message = `Impossible d'ouvrir « ${entry.titre} » dans Opera GX : ${error.message}. J'essaie une autre vidéo.`;
-                if (JSON_MODE) emit({ type: "log", level: "warn", message });
-                else console.warn(message);
+                consecutiveOpenFailures++;
+                logOperaWarning(message);
+
+                const browserDisconnected = browser !== null && !browser.isConnected();
+                const browserUnresponsive = /ne répond pas pendant la préparation de l'onglet/i.test(error.message);
+                if (browserDisconnected || browserUnresponsive || consecutiveOpenFailures >= 3) {
+                    const stopMessage = browserDisconnected
+                        ? "Opera GX s'est fermé ou ne répond plus. Le mode hasard s'arrête pour éviter d'ouvrir d'autres fenêtres."
+                        : browserUnresponsive
+                        ? "Opera GX ne répond pas. Le mode hasard s'arrête; ferme Opera puis réessaie."
+                        : "Trois vidéos de suite n'ont pas pu s'ouvrir. Le mode hasard s'arrête pour éviter de surcharger Opera GX; vérifie ta connexion puis réessaie.";
+                    if (JSON_MODE) emit({ type: "empty", message: stopMessage, failed: true });
+                    else console.error(stopMessage);
+                    break;
+                }
                 continue;
             }
         }

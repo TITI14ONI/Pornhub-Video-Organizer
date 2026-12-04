@@ -1,6 +1,31 @@
 # Changelog
 
-Ce fichier décrit les fonctionnalités de la première version, qui n'a pas encore été publiée. Les prochaines versions seront ajoutées en tête avec leur numéro et leur date de publication.
+## [V.1.1.0]
+
+### Ajouté
+
+- **Filtres du mode hasard**
+  - Choix de la liste à parcourir : toutes, aimées ou refusées.
+  - Filtre selon l'état de visionnage : pas encore regardées, déjà regardées ou toutes.
+  - Recherche dans le titre, le nom de la chaîne et les tags, dans l'application comme en terminal.
+- **Paramètres réorganisés**
+  - Réglages dédiés pour les préférences de tri et les filtres par défaut du hasard.
+  - Option pour demander confirmation avant de supprimer une vidéo.
+  - Bouton pour relancer l'assistant et modifier la source, Opera GX ou le VPN.
+- **Support intégré** : un bouton « 🛟 Support » dans l'application permet d'envoyer un bug, un problème d'utilisation, une suggestion ou une question au mainteneur.
+  - Les informations techniques sont facultatives et affichées avant l'envoi; elles ne contiennent ni chemin de fichier, ni lien, ni titre de vidéo, ni contenu des listes.
+  - Limites anti-abus : un envoi par minute et cinq par jour; renvoi vers les Issues GitHub si le service n'est pas disponible.
+  - Les demandes sont stockées dans une base Supabase où le public peut seulement écrire, jamais lire.
+  - Historique local des demandes envoyées.
+- **Mini site de support local** (dossier `support/`, non publié sur GitHub) : télécharge les nouvelles demandes, les affiche avec statut et notes, et permet de les copier pour les analyser.
+- Documentation : `SUPPORT.md`.
+
+### Corrigé et fiabilisé
+
+- Opera GX : le mode hasard réessaie certaines navigations interrompues dans le même onglet et s'arrête après plusieurs échecs consécutifs pour éviter de multiplier les onglets.
+- La préparation de l'onglet Opera ne bloque plus l'ouverture en attendant la fermeture complète des onglets de démarrage; un délai maximal est appliqué si le navigateur ne répond pas.
+- Les identifiants envoyés pour déplacer ou supprimer une vidéo sont vérifiés strictement.
+- Correction d'un chemin d'import erroné du module de support qui empêchait l'application de démarrer.
 
 ## [Première version — V.1.0.0]
 

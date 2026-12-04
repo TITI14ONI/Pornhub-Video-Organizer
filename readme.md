@@ -14,6 +14,7 @@
 - 👍👎 Te demande ton avis jusqu'à ce que tu aies validé N vidéos au total, puis **trie automatiquement** les suivantes. Les vidéos déjà validées comptent : on ne te redemande ton avis que s'il en manque.
 - 🗂️ Sauvegarde dans deux fichiers lisibles : `liked.json` et `disliked.json`.
 - 🎲 Tire une vidéo au hasard parmi tes sauvegardes (« Tu l'as regardée ? », « Ça te plaît ? »).
+- 🎛️ Dans le mode hasard, filtre par liste (aimées/refusées), visionnage (déjà vues ou non) et recherche dans les titres, chaînes et tags.
 - 🖥️ Application de bureau avec fiches vidéo (miniature, chaîne, tags), boutons 👍/👎 et raccourcis clavier.
 - 🧭 **Questionnaire de première ouverture** expliqué pas à pas (VPN, Opera GX installé…) : l'application choisit elle-même la bonne source et te montre ce qu'elle va faire. Tout est modifiable ensuite dans les paramètres.
 - 📚 Bibliothèque : recherche, tri, déplacement d'une vidéo d'une liste à l'autre, suppression.
@@ -60,6 +61,7 @@ npm start                         # liste du moment, via Opera GX
 npm start -- "mots clés"          # avec une recherche
 npm start -- --ask 20 --pages 5   # avis demandé pour 20 vidéos, 5 pages parcourues
 npm run random                    # une vidéo au hasard parmi tes sauvegardes
+npm run random -- --list liked --watched all --query "mot clé"
 ```
 
 | Option | Description | Défaut |
@@ -72,6 +74,8 @@ npm run random                    # une vidéo au hasard parmi tes sauvegardes
 | `--skip-vpn-check` | Mode Opera : ne pas vérifier le pays | désactivé |
 | `--blocked-countries` | Mode Opera : pays considérés comme « VPN inactif » | `FR` |
 
+Pour le hasard, `--list` accepte `all`, `liked` ou `disliked`; `--watched` accepte `unwatched`, `watched` ou `all`; `--query` cherche dans le titre, la chaîne et les tags. Ces filtres sont aussi disponibles dans l'application.
+
 En mode Opera, une fenêtre Opera GX s'ouvre avec un profil dédié (`opera-profile/`). Au premier lancement, termine l'installation de départ d'Opera et active son VPN si tu en as besoin, puis reviens au terminal.
 
 ## Application de bureau
@@ -81,9 +85,10 @@ Lance l'application avec l'installeur ou `npm run app`.
 - **Première ouverture** : un questionnaire explique chaque question (âge, pays, site restreint ou non, VPN, Opera GX et son emplacement, source, réglages de tri), puis affiche un récapitulatif de ce que l'application va faire. Exemples d'adaptation : sans Opera GX, elle bascule sur Pornhub.js avec des mots-clés ; avec un VPN pour tout l'ordinateur, elle ne vérifie pas le pays.
 - **Trier** : une fiche par vidéo (miniature, durée, vues, note, chaîne, tags), des boutons 👍 / 👎 / Passer, une barre de progression, puis la liste des vidéos classées automatiquement. Raccourcis : `O` ou `→` (👍), `N` ou `←` (👎), `S` ou `↓` (passer).
 - **Au hasard** : ouvre une seule fenêtre Opera GX avec un seul onglet. La vidéo tirée s'y affiche; après tes réponses, le même onglet passe automatiquement à une autre vidéo. La sauvegarde et la liste correspondante sont mises à jour. Utilise « Arrêter » pour terminer la session.
+- **Filtres du hasard** : choisis les vidéos aimées, refusées ou toutes; filtre celles déjà vues ou non; recherche par titre, chaîne ou tag.
 - **Ouvrir la vidéo** : les boutons de l'application ouvrent les liens dans Opera GX configuré dans les paramètres, avec le profil de navigation de l'application.
 - **Bibliothèque** : parcours, filtre et tri de tes listes ; une vidéo peut changer de liste ou être supprimée. Un bouton importe tes anciennes sauvegardes.
-- **Paramètres** : réglages regroupés par thème; les questions sur Opera GX et le VPN apparaissent seulement si tes réponses les rendent utiles. Le récapitulatif montre la source active.
+- **Paramètres** : règle les préférences de tri, les filtres par défaut du hasard et la confirmation de suppression. Un bouton relance l'assistant pour modifier la source, Opera GX ou le VPN.
 
 Les données de l'application (config, listes, profil Opera) sont dans le dossier utilisateur de l'application, pas dans le dépôt. Si tu as déjà des `liked.json` / `disliked.json` créés en terminal, l'application te propose de les **importer** au premier lancement (ou via « Importer des sauvegardes… »).
 
@@ -114,8 +119,13 @@ src/curate.js     programme de tri (terminal ; option --json pour l'application)
 src/random.js     tirage au hasard (terminal ; option --json pour l'application)
 src/opera.js      lancement partagé d'Opera GX avec Puppeteer
 desktop/          application Electron : interface, questionnaire, bibliothèque, import
+desktop/support.js  envoi des demandes de support (validation, anonymisation)
 scripts/          lanceur de l'application
 ```
+
+## Support
+
+Un bug, un problème, une idée ? Le bouton **🛟 Support** de l'application envoie ta demande au mainteneur. Les informations techniques sont facultatives et tu vois exactement ce qui part avant d'envoyer. Tu peux aussi ouvrir une demande dans les [Issues](https://github.com/TITI14ONI/Pornhub-Video-Organizer/issues). Détails, données envoyées et confidentialité : voir [SUPPORT.md](./SUPPORT.md).
 
 ## Limites connues
 
@@ -125,4 +135,4 @@ scripts/          lanceur de l'application
 
 ## Avertissement
 
-Projet indépendant, non affilié aux sites mentionnés. Utilisation à titre personnel, sous ta responsabilité, dans le respect des lois de ton pays et des conditions des sites. Réservé aux personnes majeures.
+Projet indépendant, non affilié aux sites mentionnés. Utilisation à titre personnel, sous ta responsabilité, dans le respect des lois de ton pays et des conditions des sites. Réservé aux personnes majeures.

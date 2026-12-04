@@ -1,11 +1,13 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { mergeEntries, parseEntries } from "./library.js";
 import { DEFAULTS, describePlan, planCurate, planRandom, sanitizeConfig } from "./plan.js";
+import { buildDiagnostic, checkLimits, loadSupportConfig, sendReport, validateReport } from "./support.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPTS_DIR = path.join(app.getAppPath(), "src");
@@ -241,7 +243,7 @@ ipcMain.handle("library:get", () => ({ liked: readList("liked"), disliked: readL
 
 ipcMain.handle("library:update", (_event, { action, lien, from }) => {
     if (current) return { ok: false, error: "Arrête d'abord le programme en cours." };
-    if (!["move", "remove"].includes(action) || !LISTS[from]) return { ok: false, error: "Action invalide." };
+    if (!["move", "remove"].includes(action) || typeof from !== "string" || !Object.hasOwn(LISTS, from)) return { ok: false, error: "Action invalide." };
 
     const source = readList(from);
     const index = source.findIndex(entry => entry.lien === lien);
@@ -397,6 +399,88 @@ ipcMain.handle("thumb:get", async (_event, url) => {
     } catch {
         return null;
     }
+});
+
+/* ========== SUPPORT ========== */
+// Les demandes partent vers une base Supabase décrite dans desktop/support.config.json (fichier ignoré par Git,
+// ajouté au moment de fabriquer l'installeur). Sans ce fichier, le bouton Support renvoie vers les Issues GitHub.
+
+const SUPPORT_LINKS = {
+    issues: "https://github.com/TITI14ONI/Pornhub-Video-Organizer/issues",
+    security: "https://github.com/TITI14ONI/Pornhub-Video-Organizer/blob/HEAD/SECURITY.md"
+};
+const supportHistoryFile = path.join(app.getPath("userData"), "support-history.json");
+let supportSending = false;
+
+const supportConfig = () => loadSupportConfig([
+    path.join(__dirname, "support.config.json"),
+    path.join(app.getPath("userData"), "support.config.json")
+]);
+
+function readSupportHistory() {
+    try {
+        const data = JSON.parse(fs.readFileSync(supportHistoryFile, "utf8"));
+        return Array.isArray(data)
+            ? data.filter(item => item && typeof item.at === "string" && typeof item.title === "string").slice(-50)
+            : [];
+    } catch {
+        return [];
+    }
+}
+
+ipcMain.handle("support:status", () => ({ configured: supportConfig() !== null }));
+ipcMain.handle("support:history", () => readSupportHistory());
+
+// Informations techniques jointes SI l'utilisateur coche la case (il voit exactement ce texte avant l'envoi)
+ipcMain.handle("support:diagnostic", (_event, logs) => buildDiagnostic({
+    appVersion: app.getVersion(),
+    electron: process.versions.electron,
+    node: process.versions.node,
+    platform: `${os.platform()} ${os.arch()} (${os.release()})`,
+    config: loadConfig(),
+    counts: { liked: readList("liked").length, disliked: readList("disliked").length },
+    logs: Array.isArray(logs) ? logs.slice(-60) : []
+}));
+
+ipcMain.handle("support:send", async (_event, input) => {
+    if (supportSending) return { ok: false, error: "Un envoi est déjà en cours." };
+
+    const config = supportConfig();
+    if (!config) return { ok: false, error: "Le support n'est pas disponible dans cette version. Utilise les Issues GitHub." };
+
+    const checked = validateReport(input);
+    if (!checked.ok) return checked;
+
+    const history = readSupportHistory();
+    const limits = checkLimits(history);
+    if (!limits.ok) return limits;
+
+    supportSending = true;
+    try {
+        const row = {
+            ...checked.report,
+            app_version: String(app.getVersion()).slice(0, 40),
+            platform: `${os.platform()} ${os.arch()}`.slice(0, 80)
+        };
+        const result = await sendReport(config, row);
+
+        if (result.ok) {
+            history.push({ at: new Date().toISOString(), kind: row.kind, title: row.title });
+            try {
+                fs.writeFileSync(supportHistoryFile, JSON.stringify(history.slice(-50), null, 2), "utf8");
+            } catch { /* l'historique local est facultatif */ }
+        }
+        return result;
+    } finally {
+        supportSending = false;
+    }
+});
+
+// Seuls des liens fixes peuvent être ouverts : l'interface ne choisit jamais l'adresse
+ipcMain.on("support:open", (_event, which) => {
+    // hasOwn : une clé comme "__proto__" ou "constructor" ne doit jamais désigner autre chose qu'un lien prévu
+    const url = typeof which === "string" && Object.hasOwn(SUPPORT_LINKS, which) ? SUPPORT_LINKS[which] : null;
+    if (url) shell.openExternal(url);
 });
 
 /* ========== FENÊTRE ========== */
